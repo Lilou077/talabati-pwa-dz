@@ -1,0 +1,11 @@
+{
+  "name": "طلباتي — Talabati",
+  "description": "Fast, lightweight Algerian food delivery PWA with Wilaya tracking, Cash/TPE/QR payments, and role isolation.",
+  "requestFramePermissions": [
+    "geolocation",
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

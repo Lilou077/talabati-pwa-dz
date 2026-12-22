@@ -1,11 +1,38 @@
-<div align="center">
+# طلباتي — Talabati (Free-Tier Hosting Guide)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+A lightweight, mobile-first Algerian food-delivery PWA built with React, TypeScript, Vite, Tailwind CSS, Leaflet + OpenStreetMap (free), OSRM routing fallback, Firebase Spark (Auth + Firestore), and client-side QR/TPE/Cash payments.
 
-  <h1>Built with AI Studio</h2>
+## Quick Local Run
+```bash
+npm install
+npm run dev
+```
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Zero-Cost Hosting Options
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+### 1. Cloudflare Pages (Free)
+- Build command: `npm run build`
+- Output directory: `dist`
+- SPA fallback is supported automatically on Cloudflare Pages.
 
-</div>
+### 2. Firebase Hosting — Spark Plan (Free)
+```bash
+npm install -g firebase-tools
+firebase login
+firebase init hosting
+# Choose dist as public directory and configure as SPA
+npm run build
+firebase deploy --only hosting,firestore:rules,firestore:indexes
+```
+
+### 3. GitHub Pages (Free)
+- Build with `npm run build` and publish `dist/` via GitHub Actions.
+- For sub-path deployments (`https://<user>.github.io/<repo>/`), set `base: '/<repo>/'` in `vite.config.ts`.
+
+## Firebase Spark Auth Setup
+1. **Owner / Super Admin**: Enable **Google** and **Email/Password** in Firebase Auth Console. Add your owner UID document to `/admins/{uid}` or verify your email in `firestore.rules`.
+2. **Phone OTP (`+213`)**: In preview/testing, keep the clearly labeled **Sandbox OTP** toggle enabled (code: `123456`). For live SMS OTP, enable **Phone** provider in Firebase Auth Console (Spark free tier includes daily SMS quota) and add your hosting domain under Authorized Domains.
+3. No Blaze-only Cloud Functions or paid Google Maps SDKs are required.
+
+## Security Reminder
+Review and test `firestore.rules` in the Firebase Rules Playground before opening the app to public production traffic.

@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@theme {
+  --font-arabic: "Cairo", system-ui, -apple-system, sans-serif;
+  --font-latin: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-brand: #006E3A;
+  --color-brand-hover: #00582E;
+  --color-accent-red: #C81E2B;
+}
+
+@layer base {
+  html[lang="ar"] body {
+    font-family: var(--font-arabic);
+  }
+  html[lang="en"] body,
+  html[lang="es"] body {
+    font-family: var(--font-latin);
+  }
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.5rem);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Reduced motion & Save-Data Lite Mode */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html.lite-mode *, html.lite-mode *::before, html.lite-mode *::after {
+  animation: none !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Clean Leaflet container layering inside app chrome */
+.leaflet-container {
+  font-family: inherit;
+  z-index: 1;
+  background: #e9edf0;
+}
+
+.leaflet-div-icon {
+  background: transparent;
+  border: none;
+}
+
+/* Glossy smooth marker glide using compositor transform only */
+.talabati-driver-marker {
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+/* Subtle custom scrollbars for horizontal category bars */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

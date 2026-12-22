@@ -1,0 +1,144 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated Talabati user account with strict role and status",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["customer", "restaurant", "driver", "admin"] },
+        "status": { "type": "string", "enum": ["active", "pending", "blocked"] },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "email": { "type": "string", "maxLength": 120 },
+        "wilayaCode": { "type": "string", "pattern": "^[0-9]{2}$" },
+        "locale": { "type": "string", "enum": ["ar", "en", "es"] },
+        "hasTPE": { "type": "boolean" },
+        "isAvailable": { "type": "boolean" },
+        "restaurantId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["role", "status", "locale"]
+    },
+    "Driver": {
+      "title": "Driver",
+      "description": "Driver availability and throttled live location record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "wilayaCode": { "type": "string", "pattern": "^[0-9]{2}$" },
+        "isAvailable": { "type": "boolean" },
+        "hasTPE": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "pending", "blocked"] }
+      },
+      "required": ["uid", "wilayaCode", "isAvailable", "hasTPE", "status"]
+    },
+    "Restaurant": {
+      "title": "Restaurant",
+      "description": "Partner restaurant profile and commission settings",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "nameAr": { "type": "string", "maxLength": 100 },
+        "nameEn": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "enum": ["grills", "fastfood", "traditional", "pizza", "shawarma"] },
+        "wilayaCode": { "type": "string", "pattern": "^[0-9]{2}$" },
+        "isOpen": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "pending", "blocked"] },
+        "commissionPct": { "type": "number" }
+      },
+      "required": ["ownerUid", "nameAr", "nameEn", "category", "wilayaCode", "isOpen", "status", "commissionPct"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Dish listed inside a restaurant menu subcollection",
+      "type": "object",
+      "properties": {
+        "restaurantId": { "type": "string", "maxLength": 128 },
+        "nameAr": { "type": "string", "maxLength": 100 },
+        "nameEn": { "type": "string", "maxLength": 100 },
+        "priceDzd": { "type": "number" },
+        "available": { "type": "boolean" }
+      },
+      "required": ["restaurantId", "nameAr", "nameEn", "priceDzd", "available"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Food delivery order with atomic driver claim and Algerian payment fields",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "maxLength": 128 },
+        "restaurantId": { "type": "string", "maxLength": 128 },
+        "driverId": { "type": "string", "maxLength": 128 },
+        "wilayaCode": { "type": "string", "pattern": "^[0-9]{2}$" },
+        "totalDzd": { "type": "number" },
+        "status": { "type": "string", "enum": ["placed", "confirmed", "preparing", "ready", "picked_up", "delivered", "cancelled"] },
+        "paymentMethod": { "type": "string", "enum": ["cash", "tpe", "qr"] },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "pending_verification", "paid"] },
+        "tpeReceiptRef": { "type": "string", "maxLength": 64 },
+        "landmarkNotes": { "type": "string", "maxLength": 240 },
+        "deliveryPin": { "type": "string", "maxLength": 6 }
+      },
+      "required": ["customerId", "restaurantId", "wilayaCode", "totalDzd", "status", "paymentMethod", "paymentStatus"]
+    },
+    "GlobalSettings": {
+      "title": "GlobalSettings",
+      "description": "Owner-controlled global fee, per-km fee, commission rate, PIN, and maintenance settings",
+      "type": "object",
+      "properties": {
+        "baseDeliveryFeeDZD": { "type": "number" },
+        "perKmFeeDZD": { "type": "number" },
+        "defaultCommissionRate": { "type": "number" },
+        "enableDeliveryPin": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" }
+      },
+      "required": ["baseDeliveryFeeDZD", "perKmFeeDZD", "defaultCommissionRate", "enableDeliveryPin", "maintenanceMode"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable admin audit log entry",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 64 },
+        "targetCollection": { "type": "string", "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["actorUid", "action", "targetCollection", "targetId"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "User" },
+      "description": "User profiles isolated to owner and admin"
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "User" },
+      "description": "Trusted owner/admin allowlist documents"
+    },
+    "/drivers/{id}": {
+      "schema": { "$ref": "Driver" },
+      "description": "Driver availability and throttled GPS coordinates"
+    },
+    "/restaurants/{id}": {
+      "schema": { "$ref": "Restaurant" },
+      "description": "Partner restaurants indexed by Wilaya"
+    },
+    "/restaurants/{id}/menu/{itemId}": {
+      "schema": { "$ref": "MenuItem" },
+      "description": "Menu items subcollection gated by parent restaurant ownership"
+    },
+    "/orders/{id}": {
+      "schema": { "$ref": "Order" },
+      "description": "Delivery orders with atomic driver claim"
+    },
+    "/settings/global": {
+      "schema": { "$ref": "GlobalSettings" },
+      "description": "Bootstrapped global configuration document"
+    },
+    "/audit_logs/{id}": {
+      "schema": { "$ref": "AuditLog" },
+      "description": "Immutable admin-only audit log records"
+    }
+  }
+}

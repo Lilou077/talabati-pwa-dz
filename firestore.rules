@@ -1,0 +1,322 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core identity & role primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwnerEmail() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'garnali8@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isOwnerEmail() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function userRole() {
+      return isAdmin()
+        ? 'admin'
+        : (exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            ? userDoc(request.auth.uid).role
+            : 'guest');
+    }
+
+    function isActiveUser() {
+      return isSignedIn() && (
+        isAdmin() ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          userDoc(request.auth.uid).status == 'active')
+      );
+    }
+
+    // Schema validation blueprints
+    function isValidUser(data) {
+      return data.keys().hasAll(['role', 'status', 'locale'])
+        && data.keys().hasOnly(['uid', 'role', 'status', 'displayName', 'phone', 'email', 'wilayaCode', 'locale', 'hasTPE', 'isAvailable', 'restaurantId', 'authMode', 'createdAt', 'updatedAt'])
+        && data.role in ['customer', 'restaurant', 'driver', 'admin']
+        && data.status in ['active', 'pending', 'blocked']
+        && data.locale in ['ar', 'en', 'es']
+        && (!('uid' in data) || (data.uid is string && isValidId(data.uid)))
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 20))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && (!('wilayaCode' in data) || (data.wilayaCode is string && data.wilayaCode.matches('^[0-9]{2}$')))
+        && (!('hasTPE' in data) || data.hasTPE is bool)
+        && (!('isAvailable' in data) || data.isAvailable is bool)
+        && (!('restaurantId' in data) || (data.restaurantId is string && data.restaurantId.size() <= 128));
+    }
+
+    function isValidRestaurant(data) {
+      return data.keys().hasAll(['ownerUid', 'nameAr', 'nameEn', 'category', 'wilayaCode', 'isOpen', 'status', 'commissionPct'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'nameAr', 'nameEn', 'category', 'wilayaCode', 'address', 'location', 'isOpen', 'status', 'rating', 'ratingCount', 'avgPrepMin', 'commissionPct', 'coverImage', 'phone', 'isDemo', 'updatedAt'])
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 100
+        && data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 100
+        && data.category in ['grills', 'fastfood', 'traditional', 'pizza', 'shawarma']
+        && data.wilayaCode is string && data.wilayaCode.matches('^[0-9]{2}$')
+        && data.isOpen is bool
+        && data.status in ['active', 'pending', 'blocked']
+        && data.commissionPct is number && data.commissionPct >= 0 && data.commissionPct <= 50;
+    }
+
+    function isValidMenuItem(data) {
+      return data.keys().hasAll(['restaurantId', 'nameAr', 'nameEn', 'priceDzd', 'available'])
+        && data.keys().hasOnly(['id', 'restaurantId', 'nameAr', 'nameEn', 'descAr', 'descEn', 'priceDzd', 'category', 'imageUrl', 'available', 'isDemo', 'updatedAt'])
+        && data.restaurantId is string && isValidId(data.restaurantId)
+        && data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 100
+        && data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 100
+        && data.priceDzd is number && data.priceDzd > 0 && data.priceDzd <= 500000
+        && data.available is bool;
+    }
+
+    function isValidDriver(data) {
+      return data.keys().hasAll(['uid', 'wilayaCode', 'isAvailable', 'hasTPE', 'status'])
+        && data.keys().hasOnly(['uid', 'displayName', 'wilayaCode', 'isAvailable', 'hasTPE', 'status', 'location', 'lastLocationAt', 'isDemo', 'updatedAt'])
+        && data.uid is string && isValidId(data.uid)
+        && data.wilayaCode is string && data.wilayaCode.matches('^[0-9]{2}$')
+        && data.isAvailable is bool
+        && data.hasTPE is bool
+        && data.status in ['active', 'pending', 'blocked'];
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['customerId', 'restaurantId', 'wilayaCode', 'totalDzd', 'status', 'paymentMethod', 'paymentStatus'])
+        && data.keys().hasOnly(['id', 'customerId', 'customerName', 'customerPhone', 'restaurantId', 'restaurantNameAr', 'restaurantNameEn', 'restaurantLocation', 'driverId', 'driverName', 'driverHasTPE', 'driverLocation', 'driverLastUpdate', 'customerLocation', 'landmarkNotes', 'wilayaCode', 'items', 'subtotalDzd', 'deliveryFeeDzd', 'commissionPct', 'totalDzd', 'status', 'prepTimeMin', 'paymentMethod', 'paymentStatus', 'changeForDzd', 'tpeReceiptRef', 'qrPayload', 'deliveryPin', 'rating', 'ratingComment', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.customerId is string && isValidId(data.customerId)
+        && data.restaurantId is string && isValidId(data.restaurantId)
+        && data.wilayaCode is string && data.wilayaCode.matches('^[0-9]{2}$')
+        && data.totalDzd is number && data.totalDzd >= 0 && data.totalDzd <= 1000000
+        && data.status in ['placed', 'confirmed', 'preparing', 'ready', 'picked_up', 'delivered', 'cancelled']
+        && data.paymentMethod in ['cash', 'tpe', 'qr']
+        && data.paymentStatus in ['unpaid', 'pending_verification', 'paid']
+        && (!('driverId' in data) || (data.driverId is string && isValidId(data.driverId)))
+        && (!('landmarkNotes' in data) || (data.landmarkNotes is string && data.landmarkNotes.size() <= 240))
+        && (!('tpeReceiptRef' in data) || (data.tpeReceiptRef is string && data.tpeReceiptRef.size() <= 64))
+        && (!('deliveryPin' in data) || (data.deliveryPin is string && data.deliveryPin.size() <= 6))
+        && (!('items' in data) || (data.items is list && data.items.size() >= 1 && data.items.size() <= 50));
+    }
+
+    function isValidGlobalSettings(data) {
+      return data.keys().hasAll(['baseDeliveryFeeDZD', 'perKmFeeDZD', 'defaultCommissionRate', 'enableDeliveryPin', 'maintenanceMode'])
+        && data.keys().hasOnly(['baseDeliveryFeeDZD', 'perKmFeeDZD', 'defaultCommissionRate', 'enableDeliveryPin', 'maintenanceMode', 'globalDeliveryFeeDzd', 'defaultCommissionPct', 'initializedAt', 'updatedAt'])
+        && data.baseDeliveryFeeDZD is number && data.baseDeliveryFeeDZD >= 0 && data.baseDeliveryFeeDZD <= 50000
+        && data.perKmFeeDZD is number && data.perKmFeeDZD >= 0 && data.perKmFeeDZD <= 5000
+        && data.defaultCommissionRate is number && data.defaultCommissionRate >= 0 && data.defaultCommissionRate <= 0.5
+        && data.enableDeliveryPin is bool
+        && data.maintenanceMode is bool;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'action', 'targetCollection', 'targetId'])
+        && data.keys().hasOnly(['id', 'actorUid', 'actorName', 'action', 'targetCollection', 'targetId', 'createdAt'])
+        && data.actorUid is string && data.actorUid == request.auth.uid
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 64
+        && data.targetCollection is string && data.targetCollection.size() >= 1 && data.targetCollection.size() <= 80
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128;
+    }
+
+    // Trusted Admin Allowlist
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow write: if isAdmin() && isValidId(adminId);
+    }
+
+    // users/{uid} — owner reads/updates own non-role fields; admin full access
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isValidUser(incoming())
+        && (
+          isAdmin() ||
+          (request.auth.uid == uid
+            && incoming().role != 'admin'
+            && (
+              (incoming().role == 'customer' && incoming().status == 'active') ||
+              (incoming().role in ['restaurant', 'driver'] && incoming().status == 'pending')
+            ))
+        );
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidUser(incoming())
+        && (
+          isAdmin() ||
+          (request.auth.uid == uid
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'locale', 'wilayaCode', 'isAvailable', 'hasTPE', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // restaurants/{id} & menu/{itemId} — authenticated read only after sign-in; write restricted to ownerUid or admin
+    match /restaurants/{id} {
+      allow get: if isActiveUser() && isValidId(id);
+      allow list: if isActiveUser() && (resource.data.status == 'active' || isAdmin() || resource.data.ownerUid == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(id)
+        && isValidRestaurant(incoming())
+        && (isAdmin() || (incoming().ownerUid == request.auth.uid && incoming().status == 'pending' && incoming().isOpen == false));
+      allow update: if isSignedIn()
+        && isValidId(id)
+        && isValidRestaurant(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && (
+          isAdmin() ||
+          (isActiveUser()
+            && existing().ownerUid == request.auth.uid
+            && incoming().status == existing().status
+            && incoming().commissionPct == existing().commissionPct
+            && incoming().diff(existing()).affectedKeys().hasOnly(['isOpen', 'nameAr', 'nameEn', 'address', 'avgPrepMin', 'coverImage', 'phone', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(id);
+
+      match /menu/{itemId} {
+        allow get: if isActiveUser() && isValidId(id) && isValidId(itemId);
+        allow list: if isActiveUser() && isValidId(id);
+        allow create: if isActiveUser()
+          && isValidId(id)
+          && isValidId(itemId)
+          && isValidMenuItem(incoming())
+          && incoming().restaurantId == id
+          && (isAdmin() || get(/databases/$(database)/documents/restaurants/$(id)).data.ownerUid == request.auth.uid);
+        allow update: if isActiveUser()
+          && isValidId(id)
+          && isValidId(itemId)
+          && isValidMenuItem(incoming())
+          && incoming().restaurantId == existing().restaurantId
+          && (isAdmin() || get(/databases/$(database)/documents/restaurants/$(id)).data.ownerUid == request.auth.uid);
+        allow delete: if isActiveUser()
+          && isValidId(id)
+          && isValidId(itemId)
+          && (isAdmin() || get(/databases/$(database)/documents/restaurants/$(id)).data.ownerUid == request.auth.uid);
+      }
+    }
+
+    // drivers/{id} — driver updates own online status & throttled location; admin full access
+    match /drivers/{id} {
+      allow get: if isActiveUser() && isValidId(id) && (isAdmin() || request.auth.uid == id || userRole() == 'restaurant');
+      allow list: if isAdmin() || (isActiveUser() && resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(id)
+        && isValidDriver(incoming())
+        && (isAdmin() || (request.auth.uid == id && incoming().uid == request.auth.uid && incoming().status == 'pending'));
+      allow update: if isSignedIn()
+        && isValidId(id)
+        && isValidDriver(incoming())
+        && incoming().uid == existing().uid
+        && (
+          isAdmin() ||
+          (isActiveUser()
+            && request.auth.uid == id
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['isAvailable', 'location', 'lastLocationAt', 'hasTPE', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(id);
+    }
+
+    // orders/{id} — role isolation, atomic driver claim, and terminal state lock
+    match /orders/{id} {
+      allow get: if isActiveUser() && isValidId(id) && (
+        isAdmin() ||
+        existing().customerId == request.auth.uid ||
+        existing().driverId == request.auth.uid ||
+        get(/databases/$(database)/documents/restaurants/$(existing().restaurantId)).data.ownerUid == request.auth.uid ||
+        (userRole() == 'driver' && existing().status == 'ready' && !('driverId' in existing()))
+      );
+      allow list: if isActiveUser() && (
+        isAdmin() ||
+        resource.data.customerId == request.auth.uid ||
+        resource.data.driverId == request.auth.uid ||
+        (userRole() == 'restaurant' && resource.data.restaurantId == userDoc(request.auth.uid).restaurantId) ||
+        (userRole() == 'driver' && resource.data.wilayaCode == userDoc(request.auth.uid).wilayaCode)
+      );
+      allow create: if isActiveUser()
+        && isValidId(id)
+        && isValidOrder(incoming())
+        && (isAdmin() || (
+          incoming().customerId == request.auth.uid
+          && incoming().status == 'placed'
+          && incoming().paymentStatus != 'paid'
+          && exists(/databases/$(database)/documents/restaurants/$(incoming().restaurantId))
+        ));
+      allow update: if isActiveUser()
+        && isValidId(id)
+        && isValidOrder(incoming())
+        && incoming().customerId == existing().customerId
+        && incoming().restaurantId == existing().restaurantId
+        && (
+          isAdmin() ||
+          (!(existing().status in ['delivered', 'cancelled']) && (
+            // Customer confirms QR payment or updates notes
+            (existing().customerId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'landmarkNotes', 'updatedAt'])) ||
+            // Restaurant advances allowed preparation statuses for its restaurantId
+            (get(/databases/$(database)/documents/restaurants/$(existing().restaurantId)).data.ownerUid == request.auth.uid
+              && incoming().status in ['confirmed', 'preparing', 'ready', 'cancelled']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'prepTimeMin', 'updatedAt'])) ||
+            // Driver atomically claims unassigned ready order
+            (userRole() == 'driver'
+              && existing().status == 'ready'
+              && !('driverId' in existing())
+              && incoming().driverId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['driverId', 'driverName', 'driverHasTPE', 'updatedAt'])) ||
+            // Assigned driver updates delivery status, throttled location, or TPE/QR verification
+            (existing().driverId == request.auth.uid
+              && incoming().status in ['ready', 'picked_up', 'delivered']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'driverLocation', 'driverLastUpdate', 'paymentStatus', 'tpeReceiptRef', 'updatedAt']))
+          )) ||
+          // Customer rating after delivered
+          (existing().status == 'delivered'
+            && existing().customerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'ratingComment', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(id);
+    }
+
+    // settings/global — authenticated active read; admin-only write
+    match /settings/{settingId} {
+      allow get: if isActiveUser() && isValidId(settingId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && settingId == 'global' && isValidGlobalSettings(incoming());
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // audit_logs/{id} — admin-only read & create (immutable)
+    match /audit_logs/{id} {
+      allow get: if isAdmin() && isValidId(id);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(id) && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+  }
+}
